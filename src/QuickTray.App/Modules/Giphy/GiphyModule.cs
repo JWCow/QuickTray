@@ -1,0 +1,16 @@
+using QuickTray.App.Core.Actions;
+using QuickTray.App.UI;
+
+namespace QuickTray.App.Modules.Giphy;
+
+public sealed class GiphyModule(Func<FlyoutWindow> getFlyout)
+{
+    public void RegisterActions(ActionRegistry registry)
+    {
+        registry.Register(new DelegateToolAction(
+            "giphy.toggle",
+            "Toggle GIPHY Picker",
+            "GIPHY",
+            () => System.Windows.Application.Current.Dispatcher.Invoke(() => getFlyout().ToggleFlyout())));
+    }
+}

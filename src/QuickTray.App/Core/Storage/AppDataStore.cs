@@ -1,0 +1,103 @@
+using System.IO;
+using System.Text.Json;
+using QuickTray.App.Core.Hotkeys;
+
+namespace QuickTray.App.Core.Storage;
+
+public sealed class AppSettings
+{
+    public double WindowWidth { get; set; } = 440;
+    public double WindowHeight { get; set; } = 640;
+    public bool AutoPasteOnPick { get; set; } = true;
+    public bool OpenNearCursor { get; set; } = false;
+    public int VolumeStepPercent { get; set; } = 2;
+    public bool ShowVolumeOsd { get; set; } = true;
+    public string GiphyApiKey { get; set; } = string.Empty;
+    public List<string> RecentSearches { get; set; } = [];
+}
+
+/// <summary>
+/// Persists user settings and hotkey bindings under %APPDATA%\QuickTray\.
+/// </summary>
+public sealed class AppDataStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true
+    };
+
+    public string AppDataDirectory { get; }
+    public string DataFilePath { get; }
+    public string HotkeysFilePath { get; }
+
+    public AppSettings Settings { get; private set; } = new();
+    public List<HotkeyBinding> Hotkeys { get; private set; } = [];
+
+    public AppDataStore()
+    {
+        AppDataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "QuickTray");
+        Directory.CreateDirectory(AppDataDirectory);
+
+        DataFilePath = Path.Combine(AppDataDirectory, "data.json");
+        HotkeysFilePath = Path.Combine(AppDataDirectory, "hotkeys.json");
+    }
+
+    public void Load()
+    {
+        if (File.Exists(DataFilePath))
+        {
+            var json = File.ReadAllText(DataFilePath);
+            Settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+        }
+        else
+        {
+            SaveSettings();
+        }
+
+        if (File.Exists(HotkeysFilePath))
+        {
+            var json = File.ReadAllText(HotkeysFilePath);
+            Hotkeys = JsonSerializer.Deserialize<List<HotkeyBinding>>(json, JsonOptions) ?? CreateDefaultHotkeys();
+        }
+        else
+        {
+            Hotkeys = CreateDefaultHotkeys();
+            SaveHotkeys();
+        }
+    }
+
+    public void SaveSettings()
+    {
+        File.WriteAllText(DataFilePath, JsonSerializer.Serialize(Settings, JsonOptions));
+    }
+
+    public void SaveHotkeys()
+    {
+        File.WriteAllText(HotkeysFilePath, JsonSerializer.Serialize(Hotkeys, JsonOptions));
+    }
+
+    private static List<HotkeyBinding> CreateDefaultHotkeys() =>
+    [
+        new()
+        {
+            ActionId = "giphy.toggle",
+            Kind = HotkeyInputKind.Key,
+            Modifiers = HotkeyModifiers.Win,
+            VirtualKey = 0x43 // 'C'
+        },
+        new()
+        {
+            ActionId = "volume.up",
+            Kind = HotkeyInputKind.WheelUp,
+            Modifiers = HotkeyModifiers.Shift | HotkeyModifiers.Win
+        },
+        new()
+        {
+            ActionId = "volume.down",
+            Kind = HotkeyInputKind.WheelDown,
+            Modifiers = HotkeyModifiers.Shift | HotkeyModifiers.Win
+        }
+    ];
+}

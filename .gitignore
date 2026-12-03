@@ -1,0 +1,19 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+Publish/
+
+# User / local data (personal favorites, hotkeys, secrets never committed)
+data.json
+hotkeys.json
+*.user.json
+.env
+.env.local
+
+# OS
+Thumbs.db
+.DS_Store
