@@ -1,0 +1,46 @@
+name: Release QuickTray
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore & Test
+        run: |
+          dotnet restore QuickTray.sln
+          dotnet test QuickTray.sln --no-restore -c Release
+
+      - name: Publish Standalone Single-File EXE
+        run: |
+          dotnet publish src/QuickTray.App/QuickTray.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o publish-standalone
+          Copy-Item "publish-standalone\QuickTray.exe" "publish-standalone\QuickTray-win-x64.exe"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: publish-standalone\QuickTray-win-x64.exe
+          generate_release_notes: true
