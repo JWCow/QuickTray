@@ -25,6 +25,7 @@ public sealed class GiphyApiClient
     };
 
     private const string BaseUrl = "https://api.giphy.com/v1/gifs";
+    private const string DefaultSharedApiKey = "GlVGYHkr3WSBnllca54iNt0yFbjz7L65";
     private readonly AppDataStore _store;
 
     public GiphyApiClient(AppDataStore store)
@@ -38,7 +39,7 @@ public sealed class GiphyApiClient
             return _store.Settings.GiphyApiKey.Trim();
 
         var envKey = Environment.GetEnvironmentVariable("GIPHY_API_KEY");
-        return string.IsNullOrWhiteSpace(envKey) ? string.Empty : envKey.Trim();
+        return string.IsNullOrWhiteSpace(envKey) ? DefaultSharedApiKey : envKey.Trim();
     }
 
     public bool HasApiKey => !string.IsNullOrEmpty(ResolveApiKey());
@@ -181,3 +182,4 @@ public sealed class GiphyApiClient
         return true;
     }
 }
+

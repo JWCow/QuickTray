@@ -55,7 +55,7 @@ public sealed class AppDataStoreTests : IDisposable
         var store = new AppDataStore(_tempDir);
         store.Load();
 
-        Assert.False(store.Settings.OpenNearCursor);
+        Assert.True(store.Settings.OpenNearCursor);
         Assert.Equal(2, store.Settings.VolumeStepPercent);
         Assert.True(store.Settings.ShowVolumeOsd);
         Assert.True(store.Settings.AutoPasteOnPick);

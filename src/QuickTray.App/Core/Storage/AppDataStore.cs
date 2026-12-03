@@ -10,7 +10,7 @@ public sealed class AppSettings
     public double WindowWidth { get; set; } = 440;
     public double WindowHeight { get; set; } = 640;
     public bool AutoPasteOnPick { get; set; } = true;
-    public bool OpenNearCursor { get; set; } = false;
+    public bool OpenNearCursor { get; set; } = true;
     public int VolumeStepPercent { get; set; } = 2;
     public bool ShowVolumeOsd { get; set; } = true;
     public string GiphyApiKey { get; set; } = string.Empty;

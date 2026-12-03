@@ -22,12 +22,32 @@ public sealed class TrayService : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Text = "QuickTray",
-            Icon = SystemIcons.Application,
+            Icon = LoadTrayIcon(),
             ContextMenuStrip = menu,
             Visible = true
         };
 
         _notifyIcon.DoubleClick += (_, _) => onOpenPicker();
+    }
+
+    private static Icon LoadTrayIcon()
+    {
+        try
+        {
+            var streamInfo = System.Windows.Application.GetResourceStream(
+                new Uri("pack://application:,,,/Assets/quicktray.ico"));
+            if (streamInfo is not null)
+            {
+                using var stream = streamInfo.Stream;
+                return new Icon(stream);
+            }
+        }
+        catch
+        {
+            // Fall back to default system icon
+        }
+
+        return SystemIcons.Application;
     }
 
     public void Dispose()

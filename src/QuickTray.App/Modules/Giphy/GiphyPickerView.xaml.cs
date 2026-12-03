@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using QuickTray.App.Core.Storage;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using TextBox = System.Windows.Controls.TextBox;
@@ -27,13 +26,14 @@ public partial class GiphyPickerView : UserControl
     private Action? _hideFlyout;
     private Action<GiphyTab>? _onTabChanged;
 
-    private readonly ObservableCollection<GiphyRowViewModel> _rows = [];
+    private readonly ObservableCollection<MasonryColumnViewModel> _columnsList = [];
     private readonly List<GiphyGifItem> _flatItems = [];
     private readonly DispatcherTimer _searchDebounce;
     private CancellationTokenSource? _loadCts;
 
     private GiphyTab _currentTab = GiphyTab.Explore;
-    private int _selectedIndex = -1;
+    private string _activeIdeaTopic = "Trending";
+    private GiphyGifItem? _selectedItem;
     private int _columns = 2;
     private int _nextOffset;
     private bool _hasMore;
@@ -43,7 +43,7 @@ public partial class GiphyPickerView : UserControl
     public GiphyPickerView()
     {
         InitializeComponent();
-        GifRowsList.ItemsSource = _rows;
+        MasonryColumnsControl.ItemsSource = _columnsList;
 
         _searchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
         _searchDebounce.Tick += async (_, _) =>
@@ -55,10 +55,10 @@ public partial class GiphyPickerView : UserControl
         SizeChanged += (_, e) =>
         {
             int newCols = e.NewSize.Width >= 500 ? 3 : 2;
-            if (newCols != _columns)
+            if (newCols != _columns || _flatItems.Count > 0)
             {
                 _columns = newCols;
-                RebuildRows();
+                RebuildMasonryLayout();
             }
         };
     }
@@ -104,6 +104,8 @@ public partial class GiphyPickerView : UserControl
                                          _currentTab is GiphyTab.Explore or GiphyTab.GifIdeas;
             if (shouldReloadForNewKey || _currentTab is GiphyTab.Favorites or GiphyTab.Collection)
                 await LoadCurrentTabAsync(reset: true);
+            else
+                UpdateViewportAnimations();
         }
     }
 
@@ -114,6 +116,7 @@ public partial class GiphyPickerView : UserControl
 
         _currentTab = tab;
         _onTabChanged?.Invoke(tab);
+        GifScrollViewer.ScrollToVerticalOffset(0);
         await LoadCurrentTabAsync(reset: true);
     }
 
@@ -170,7 +173,7 @@ public partial class GiphyPickerView : UserControl
             return true;
         }
 
-        // Arrow navigation across grid
+        // Arrow navigation across Masonry columns
         if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
             bool allowHorizontal = !_searchBox.IsKeyboardFocused || string.IsNullOrEmpty(_searchBox.Text);
@@ -183,15 +186,15 @@ public partial class GiphyPickerView : UserControl
         }
 
         // Enter / Shift+Enter picks selected GIF
-        if (e.Key == Key.Enter && _selectedIndex >= 0 && _selectedIndex < _flatItems.Count)
+        if (e.Key == Key.Enter && _selectedItem is not null)
         {
             bool rawFile = (mods & ModifierKeys.Shift) != 0;
-            _ = PickGifAsync(_flatItems[_selectedIndex], rawFile);
+            _ = PickGifAsync(_selectedItem, rawFile);
             e.Handled = true;
             return true;
         }
 
-        // Type anywhere to search
+        // Type anywhere to search (routes to Explore)
         if (!_searchBox.IsKeyboardFocused &&
             mods is ModifierKeys.None or ModifierKeys.Shift &&
             IsSearchableKey(e.Key))
@@ -212,6 +215,13 @@ public partial class GiphyPickerView : UserControl
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (!string.IsNullOrWhiteSpace(_searchBox?.Text) && _currentTab != GiphyTab.Explore)
+        {
+            _currentTab = GiphyTab.Explore;
+            _onTabChanged?.Invoke(GiphyTab.Explore);
+            GifScrollViewer.ScrollToVerticalOffset(0);
+        }
+
         RefreshChips();
         _searchDebounce.Stop();
         _searchDebounce.Start();
@@ -230,15 +240,14 @@ public partial class GiphyPickerView : UserControl
             _nextOffset = 0;
             _hasMore = false;
             _flatItems.Clear();
-            _rows.Clear();
-            _selectedIndex = -1;
+            SelectItem(null);
+            RebuildMasonryLayout();
         }
 
         var ct = _loadCts?.Token ?? CancellationToken.None;
-        string query = _searchBox.Text.Trim();
-
         RefreshChips();
 
+        // Favorites & My Collection always show all saved items (ignoring Explore search text)
         if (_currentTab is GiphyTab.Favorites or GiphyTab.Collection)
         {
             ApiKeyBanner.Visibility = Visibility.Collapsed;
@@ -246,14 +255,10 @@ public partial class GiphyPickerView : UserControl
                 ? _library.Favorites
                 : _library.DefaultCollection.Items;
 
-            var filtered = string.IsNullOrEmpty(query)
-                ? source
-                : source.Where(g => g.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-
-            _library.SyncItemFlags(filtered);
-            _flatItems.AddRange(filtered);
-            RebuildRows();
-            SelectIndex(_flatItems.Count > 0 ? 0 : -1);
+            _library.SyncItemFlags(source);
+            _flatItems.AddRange(source);
+            RebuildMasonryLayout();
+            SelectItem(_flatItems.FirstOrDefault());
 
             EmptyStateText.Text = _currentTab == GiphyTab.Favorites
                 ? "No favorites yet. Press F or click ★ on any GIF."
@@ -286,15 +291,25 @@ public partial class GiphyPickerView : UserControl
         try
         {
             GiphyPageResult page;
-            if (!string.IsNullOrEmpty(query))
+            if (_currentTab == GiphyTab.GifIdeas)
             {
-                if (reset)
-                    _library.RecordRecentSearch(query);
-                page = await _apiClient.SearchAsync(query, _nextOffset, 24, ct);
+                page = string.Equals(_activeIdeaTopic, "Trending", StringComparison.OrdinalIgnoreCase)
+                    ? await _apiClient.GetTrendingAsync(_nextOffset, 24, ct)
+                    : await _apiClient.SearchAsync(_activeIdeaTopic, _nextOffset, 24, ct);
             }
             else
             {
-                page = await _apiClient.GetTrendingAsync(_nextOffset, 24, ct);
+                string query = _searchBox.Text.Trim();
+                if (!string.IsNullOrEmpty(query))
+                {
+                    if (reset)
+                        _library.RecordRecentSearch(query);
+                    page = await _apiClient.SearchAsync(query, _nextOffset, 24, ct);
+                }
+                else
+                {
+                    page = await _apiClient.GetTrendingAsync(_nextOffset, 24, ct);
+                }
             }
 
             if (ct.IsCancellationRequested)
@@ -306,11 +321,9 @@ public partial class GiphyPickerView : UserControl
             _nextOffset = page.Offset + page.Items.Count;
             _hasMore = page.HasMore;
 
-            RebuildRows();
-            if (reset && _flatItems.Count > 0)
-                SelectIndex(0);
-            else if (previousCount == 0 && _flatItems.Count > 0)
-                SelectIndex(0);
+            RebuildMasonryLayout();
+            if ((reset || previousCount == 0) && _flatItems.Count > 0)
+                SelectItem(_flatItems[0]);
 
             EmptyStateText.Text = "No GIFs found.";
             EmptyStateText.Visibility = _flatItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -344,7 +357,7 @@ public partial class GiphyPickerView : UserControl
         if (_library is null || _searchBox is null)
             return;
 
-        if (_currentTab == GiphyTab.GifIdeas && string.IsNullOrWhiteSpace(_searchBox.Text))
+        if (_currentTab == GiphyTab.GifIdeas)
         {
             ChipsBar.ItemsSource = IdeaChips;
             ChipsBar.Visibility = Visibility.Visible;
@@ -364,13 +377,58 @@ public partial class GiphyPickerView : UserControl
         ChipsBar.Visibility = Visibility.Collapsed;
     }
 
-    private void RebuildRows()
+    private void RebuildMasonryLayout()
     {
-        _rows.Clear();
-        for (int i = 0; i < _flatItems.Count; i += _columns)
+        while (_columnsList.Count < _columns)
+            _columnsList.Add(new MasonryColumnViewModel());
+        while (_columnsList.Count > _columns)
+            _columnsList.RemoveAt(_columnsList.Count - 1);
+
+        foreach (var col in _columnsList)
+            col.Items.Clear();
+
+        double availableWidth = GifScrollViewer.ViewportWidth > 40
+            ? GifScrollViewer.ViewportWidth
+            : Math.Max(300, ActualWidth - 20);
+        double colWidth = Math.Max(100, (availableWidth / _columns) - 8);
+        var colHeights = new double[_columns];
+
+        foreach (var item in _flatItems)
         {
-            var chunk = _flatItems.Skip(i).Take(_columns).ToList();
-            _rows.Add(new GiphyRowViewModel { Items = chunk });
+            int targetCol = 0;
+            for (int c = 1; c < _columns; c++)
+            {
+                if (colHeights[c] < colHeights[targetCol])
+                    targetCol = c;
+            }
+
+            double aspect = (item.Width > 0 && item.Height > 0)
+                ? (double)item.Height / item.Width
+                : 0.75;
+            double displayHeight = Math.Clamp(colWidth * aspect, 72, 320);
+
+            item.DisplayHeight = displayHeight;
+            item.ColumnIndex = targetCol;
+            item.TopOffset = colHeights[targetCol];
+
+            _columnsList[targetCol].Items.Add(item);
+            colHeights[targetCol] += displayHeight + 6;
+        }
+
+        UpdateViewportAnimations();
+    }
+
+    private void UpdateViewportAnimations()
+    {
+        double viewTop = GifScrollViewer.VerticalOffset;
+        double viewHeight = GifScrollViewer.ViewportHeight > 0 ? GifScrollViewer.ViewportHeight : 520;
+        double minY = viewTop - viewHeight;
+        double maxY = viewTop + viewHeight * 2;
+
+        foreach (var item in _flatItems)
+        {
+            bool inWindow = item.TopOffset + item.DisplayHeight >= minY && item.TopOffset <= maxY;
+            item.ActivePreviewUrl = inWindow ? item.PreviewUrl : null;
         }
     }
 
@@ -379,41 +437,73 @@ public partial class GiphyPickerView : UserControl
         if (_flatItems.Count == 0)
             return;
 
-        int index = _selectedIndex < 0 ? 0 : _selectedIndex;
-        int next = key switch
+        if (_selectedItem is null)
         {
-            Key.Left => Math.Max(0, index - 1),
-            Key.Right => Math.Min(_flatItems.Count - 1, index + 1),
-            Key.Up => Math.Max(0, index - _columns),
-            Key.Down => _selectedIndex < 0 ? 0 : Math.Min(_flatItems.Count - 1, index + _columns),
-            _ => index
-        };
+            SelectItem(_flatItems[0]);
+            return;
+        }
 
-        SelectIndex(next);
+        int colIdx = Math.Clamp(_selectedItem.ColumnIndex, 0, _columnsList.Count - 1);
+        var currentCol = _columnsList[colIdx].Items;
+        int posInCol = currentCol.IndexOf(_selectedItem);
+
+        GiphyGifItem? target = null;
+        switch (key)
+        {
+            case Key.Up:
+                if (posInCol > 0)
+                    target = currentCol[posInCol - 1];
+                break;
+
+            case Key.Down:
+                if (posInCol >= 0 && posInCol < currentCol.Count - 1)
+                    target = currentCol[posInCol + 1];
+                break;
+
+            case Key.Left:
+            case Key.Right:
+                int nextColIdx = key == Key.Left ? colIdx - 1 : colIdx + 1;
+                if (nextColIdx >= 0 && nextColIdx < _columnsList.Count && _columnsList[nextColIdx].Items.Count > 0)
+                {
+                    double currentMidY = _selectedItem.TopOffset + _selectedItem.DisplayHeight / 2;
+                    target = _columnsList[nextColIdx].Items
+                        .OrderBy(item => Math.Abs((item.TopOffset + item.DisplayHeight / 2) - currentMidY))
+                        .First();
+                }
+                break;
+        }
+
+        if (target is not null)
+            SelectItem(target);
     }
 
-    private void SelectIndex(int index)
+    private void SelectItem(GiphyGifItem? item)
     {
-        if (_selectedIndex >= 0 && _selectedIndex < _flatItems.Count)
-            _flatItems[_selectedIndex].IsSelected = false;
+        if (_selectedItem is not null)
+            _selectedItem.IsSelected = false;
 
-        _selectedIndex = index;
-        if (_selectedIndex >= 0 && _selectedIndex < _flatItems.Count)
+        _selectedItem = item;
+        if (_selectedItem is not null)
         {
-            _flatItems[_selectedIndex].IsSelected = true;
-            int rowIndex = _selectedIndex / _columns;
-            if (rowIndex >= 0 && rowIndex < _rows.Count)
-                GifRowsList.ScrollIntoView(_rows[rowIndex]);
+            _selectedItem.IsSelected = true;
+            double viewTop = GifScrollViewer.VerticalOffset;
+            double viewHeight = GifScrollViewer.ViewportHeight > 0 ? GifScrollViewer.ViewportHeight : 480;
+            double itemTop = _selectedItem.TopOffset;
+            double itemBottom = itemTop + _selectedItem.DisplayHeight + 16;
+
+            if (itemTop < viewTop)
+                GifScrollViewer.ScrollToVerticalOffset(itemTop);
+            else if (itemBottom > viewTop + viewHeight)
+                GifScrollViewer.ScrollToVerticalOffset(itemBottom - viewHeight);
         }
     }
 
     private void ToggleSelectedFavorite()
     {
-        if (_library is null || _selectedIndex < 0 || _selectedIndex >= _flatItems.Count)
+        if (_library is null || _selectedItem is null)
             return;
 
-        var item = _flatItems[_selectedIndex];
-        bool added = _library.ToggleFavorite(item);
+        bool added = _library.ToggleFavorite(_selectedItem);
         StatusText.Text = added ? "Added to Favorites ★" : "Removed from Favorites";
 
         if (_currentTab == GiphyTab.Favorites && !added)
@@ -451,10 +541,7 @@ public partial class GiphyPickerView : UserControl
     {
         if (sender is FrameworkElement { DataContext: GiphyGifItem item })
         {
-            int idx = _flatItems.IndexOf(item);
-            if (idx >= 0)
-                SelectIndex(idx);
-
+            SelectItem(item);
             bool rawFile = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             _ = PickGifAsync(item, rawFile);
         }
@@ -484,6 +571,13 @@ public partial class GiphyPickerView : UserControl
         }
     }
 
+    private void CopyUrlTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is FrameworkElement { DataContext: GiphyGifItem item })
+            _ = PickGifAsync(item, rawFile: false);
+    }
+
     private void CopyRawTileButton_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
@@ -493,19 +587,22 @@ public partial class GiphyPickerView : UserControl
 
     private void ChipButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_searchBox is null || sender is not System.Windows.Controls.Button btn || btn.Content is not string term)
+        if (sender is not System.Windows.Controls.Button btn || btn.Content is not string term)
             return;
 
-        if (string.Equals(term, "Trending", StringComparison.OrdinalIgnoreCase))
+        if (_currentTab == GiphyTab.GifIdeas)
         {
-            _searchBox.Clear();
+            _activeIdeaTopic = term;
+            GifScrollViewer.ScrollToVerticalOffset(0);
             _ = LoadCurrentTabAsync(reset: true);
+            return;
         }
-        else
-        {
-            _searchBox.Text = term;
-            _searchBox.CaretIndex = term.Length;
-        }
+
+        if (_searchBox is null)
+            return;
+
+        _searchBox.Text = term;
+        _searchBox.CaretIndex = term.Length;
     }
 
     private void SaveApiKey_Click(object sender, RoutedEventArgs e)
@@ -523,12 +620,14 @@ public partial class GiphyPickerView : UserControl
         _ = LoadCurrentTabAsync(reset: true);
     }
 
-    private async void GifRowsList_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    private async void GifScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
+        UpdateViewportAnimations();
+
         if (_isLoading || !_hasMore || _currentTab is GiphyTab.Favorites or GiphyTab.Collection)
             return;
 
-        if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 2 && e.ExtentHeight > 0)
+        if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 120 && e.ExtentHeight > 0)
             await LoadCurrentTabAsync(reset: false);
     }
 

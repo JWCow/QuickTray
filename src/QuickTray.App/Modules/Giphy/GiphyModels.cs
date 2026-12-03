@@ -17,6 +17,8 @@ public sealed class GiphyGifItem : INotifyPropertyChanged
     private bool _isFavorite;
     private bool _isInCollection;
     private bool _isSelected;
+    private string? _activePreviewUrl;
+    private double _displayHeight = 128;
 
     public string Id { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
@@ -25,6 +27,36 @@ public sealed class GiphyGifItem : INotifyPropertyChanged
     public int Width { get; set; }
     public int Height { get; set; }
     public DateTimeOffset? AddedAt { get; set; }
+
+    [JsonIgnore]
+    public string? ActivePreviewUrl
+    {
+        get => _activePreviewUrl;
+        set
+        {
+            if (_activePreviewUrl == value) return;
+            _activePreviewUrl = value;
+            OnPropertyChanged();
+        }
+    }
+
+    [JsonIgnore]
+    public double DisplayHeight
+    {
+        get => _displayHeight;
+        set
+        {
+            if (Math.Abs(_displayHeight - value) < 0.5) return;
+            _displayHeight = value;
+            OnPropertyChanged();
+        }
+    }
+
+    [JsonIgnore]
+    public int ColumnIndex { get; set; }
+
+    [JsonIgnore]
+    public double TopOffset { get; set; }
 
     [JsonIgnore]
     public bool IsFavorite
@@ -86,7 +118,7 @@ public sealed class GiphyCollection
     public List<GiphyGifItem> Items { get; set; } = [];
 }
 
-public sealed class GiphyRowViewModel
+public sealed class MasonryColumnViewModel
 {
-    public IReadOnlyList<GiphyGifItem> Items { get; init; } = [];
+    public System.Collections.ObjectModel.ObservableCollection<GiphyGifItem> Items { get; } = [];
 }
