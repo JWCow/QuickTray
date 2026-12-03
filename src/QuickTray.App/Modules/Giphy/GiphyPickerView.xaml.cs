@@ -565,18 +565,6 @@ public partial class GiphyPickerView : UserControl
         }
     }
 
-    private void ColTileButton_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (_library is not null && sender is FrameworkElement { DataContext: GiphyGifItem item })
-        {
-            bool added = _library.ToggleCollectionItem(item);
-            StatusText.Text = added ? "Added to My Collection ✓" : "Removed from My Collection";
-            if (_currentTab == GiphyTab.Collection && !added)
-                _ = LoadCurrentTabAsync(reset: true);
-        }
-    }
-
     private void CopyUrlTileButton_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;

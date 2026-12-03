@@ -253,12 +253,6 @@
                                                                     Style="{StaticResource TileActionButtonStyle}"
                                                                     Margin="0,0,4,0"
                                                                     Click="FavTileButton_Click" />
-                                                            <Button x:Name="ColBtn"
-                                                                    Content="+"
-                                                                    ToolTip="Toggle My Collection"
-                                                                    Style="{StaticResource TileActionButtonStyle}"
-                                                                    Margin="0,0,4,0"
-                                                                    Click="ColTileButton_Click" />
                                                             <Button Content="🔗"
                                                                     ToolTip="Copy GIF URL"
                                                                     Style="{StaticResource TileActionButtonStyle}"
@@ -288,10 +282,6 @@
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                                                     <Setter TargetName="FavBtn" Property="Foreground" Value="#00FF9D" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsInCollection}" Value="True">
-                                                    <Setter TargetName="ColBtn" Property="Content" Value="✓" />
-                                                    <Setter TargetName="ColBtn" Property="Foreground" Value="#00FF9D" />
                                                 </DataTrigger>
                                                 <Trigger SourceName="TileBorder" Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="HoverOverlay" Property="Opacity" Value="1" />
