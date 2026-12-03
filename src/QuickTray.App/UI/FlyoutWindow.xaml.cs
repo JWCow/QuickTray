@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
 using QuickTray.App.Core.Storage;
+using QuickTray.App.Modules.Giphy;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 namespace QuickTray.App.UI;
@@ -9,12 +10,25 @@ namespace QuickTray.App.UI;
 public partial class FlyoutWindow : Window
 {
     private readonly AppDataStore _store;
+    private readonly ClipboardPasteService _clipboardService;
     private bool _isPinned;
 
     public FlyoutWindow(AppDataStore store)
     {
         _store = store;
+        _clipboardService = new ClipboardPasteService(store);
         InitializeComponent();
+
+        var library = new GiphyLibraryService(store);
+        var apiClient = new GiphyApiClient(store);
+        GiphyView.Initialize(
+            store,
+            library,
+            apiClient,
+            _clipboardService,
+            SearchBox,
+            HideFlyout,
+            UpdateTabStyles);
 
         Width = store.Settings.WindowWidth;
         Height = store.Settings.WindowHeight;
@@ -46,13 +60,23 @@ public partial class FlyoutWindow : Window
             ShowFlyout();
     }
 
+    public void OpenTab(GiphyTab tab)
+    {
+        if (!IsVisible)
+            ShowFlyout();
+
+        GiphyView.SelectTab(tab);
+    }
+
     public void ShowFlyout()
     {
+        _clipboardService.CaptureForegroundWindow();
         PositionOnActiveMonitor();
         Show();
         Activate();
         SearchBox.Focus();
         Keyboard.Focus(SearchBox);
+        GiphyView.OnFlyoutShown();
     }
 
     public void HideFlyout()
@@ -90,6 +114,42 @@ public partial class FlyoutWindow : Window
                 HideFlyout();
 
             e.Handled = true;
+            return;
+        }
+
+        GiphyView.HandlePreviewKeyDown(e);
+    }
+
+    private void TabButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string tag } &&
+            Enum.TryParse<GiphyTab>(tag, out var tab))
+        {
+            GiphyView.SelectTab(tab);
+        }
+    }
+
+    private void UpdateTabStyles(GiphyTab activeTab)
+    {
+        var accent = (System.Windows.Media.Brush)FindResource("AccentBrush");
+        var bgSecondary = (System.Windows.Media.Brush)FindResource("BgSecondary");
+        var bgPrimary = (System.Windows.Media.Brush)FindResource("BgPrimary");
+        var textPrimary = (System.Windows.Media.Brush)FindResource("TextPrimary");
+
+        var tabs = new (System.Windows.Controls.Button Btn, GiphyTab Tab)[]
+        {
+            (ExploreTabBtn, GiphyTab.Explore),
+            (IdeasTabBtn, GiphyTab.GifIdeas),
+            (FavoritesTabBtn, GiphyTab.Favorites),
+            (CollectionTabBtn, GiphyTab.Collection)
+        };
+
+        foreach (var (btn, tab) in tabs)
+        {
+            bool isActive = tab == activeTab;
+            btn.Background = isActive ? accent : bgSecondary;
+            btn.Foreground = isActive ? bgPrimary : textPrimary;
+            btn.FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }
 

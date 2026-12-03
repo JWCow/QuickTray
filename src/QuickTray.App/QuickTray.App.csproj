@@ -12,4 +12,8 @@
     <RootNamespace>QuickTray.App</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="XamlAnimatedGif" Version="2.3.2" />
+  </ItemGroup>
+
 </Project>

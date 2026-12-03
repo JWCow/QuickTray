@@ -1,0 +1,312 @@
+<UserControl x:Class="QuickTray.App.Modules.Giphy.GiphyPickerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gif="https://github.com/XamlAnimatedGif/XamlAnimatedGif">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="ChipButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#27272A" />
+            <Setter Property="Foreground" Value="#D4D4D8" />
+            <Setter Property="BorderBrush" Value="#3F3F46" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3F3F46" />
+                                <Setter Property="Foreground" Value="#FAFAFA" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TileActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#CC18181B" />
+            <Setter Property="Foreground" Value="#FAFAFA" />
+            <Setter Property="BorderBrush" Value="#52525B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#00FF9D" />
+                                <Setter Property="Foreground" Value="#18181B" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Recent Searches / GIF Ideas Chips -->
+        <ItemsControl x:Name="ChipsBar"
+                      Grid.Row="0"
+                      Margin="0,0,0,4"
+                      Visibility="Collapsed">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Content="{Binding}"
+                            Style="{StaticResource ChipButtonStyle}"
+                            Click="ChipButton_Click" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- API Key Setup Banner (shown only when API key is missing on Explore/GIF Ideas) -->
+        <Border x:Name="ApiKeyBanner"
+                Grid.Row="1"
+                Background="#27272A"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10"
+                Margin="0,0,0,8"
+                Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock Text="GIPHY API Key Required"
+                           Foreground="#FAFAFA"
+                           FontWeight="SemiBold"
+                           FontSize="12"
+                           Margin="0,0,0,4" />
+                <TextBlock Text="Paste your GIPHY API key from developers.giphy.com (saved locally in %APPDATA%\QuickTray\data.json):"
+                           Foreground="#A1A1AA"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,8" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ApiKeyInput"
+                             Background="#18181B"
+                             Foreground="#FAFAFA"
+                             CaretBrush="#00FF9D"
+                             BorderBrush="#3F3F46"
+                             BorderThickness="1"
+                             Padding="8,5"
+                             FontSize="12" />
+                    <Button Grid.Column="1"
+                            Content="Save Key"
+                            Margin="8,0,0,0"
+                            Padding="12,5"
+                            Background="#00FF9D"
+                            Foreground="#18181B"
+                            FontWeight="SemiBold"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            Click="SaveApiKey_Click" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Virtualized GIF Grid -->
+        <Border Grid.Row="2"
+                Background="#202024"
+                CornerRadius="10"
+                Padding="6">
+            <Grid>
+                <ListBox x:Name="GifRowsList"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.CanContentScroll="True"
+                         ScrollViewer.ScrollChanged="GifRowsList_ScrollChanged"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         Focusable="False">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,6" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="1" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="TileBorder"
+                                                Margin="3"
+                                                Height="128"
+                                                CornerRadius="8"
+                                                Background="#18181B"
+                                                BorderThickness="2"
+                                                BorderBrush="#27272A"
+                                                ClipToBounds="True"
+                                                Cursor="Hand"
+                                                MouseLeftButtonUp="GifTile_MouseLeftButtonUp">
+                                            <Grid>
+                                                <Image Stretch="UniformToFill"
+                                                       gif:AnimationBehavior.SourceUri="{Binding PreviewUrl}"
+                                                       gif:AnimationBehavior.CacheFramesInMemory="False"
+                                                       gif:AnimationBehavior.AutoStart="True" />
+
+                                                <!-- Hover Action Overlay -->
+                                                <Border x:Name="HoverOverlay"
+                                                        VerticalAlignment="Top"
+                                                        HorizontalAlignment="Right"
+                                                        Margin="4"
+                                                        Opacity="0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button x:Name="FavBtn"
+                                                                Content="★"
+                                                                ToolTip="Toggle Favorite (F / Ctrl+D)"
+                                                                Style="{StaticResource TileActionButtonStyle}"
+                                                                Margin="0,0,4,0"
+                                                                Click="FavTileButton_Click" />
+                                                        <Button x:Name="ColBtn"
+                                                                Content="+"
+                                                                ToolTip="Toggle My Collection"
+                                                                Style="{StaticResource TileActionButtonStyle}"
+                                                                Margin="0,0,4,0"
+                                                                Click="ColTileButton_Click" />
+                                                        <Button Content="GIF"
+                                                                ToolTip="Copy Raw GIF File (Shift+Click)"
+                                                                Style="{StaticResource TileActionButtonStyle}"
+                                                                Click="CopyRawTileButton_Click" />
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- Persistent Favorite Indicator -->
+                                                <TextBlock x:Name="FavBadge"
+                                                           Text="★"
+                                                           Foreground="#00FF9D"
+                                                           FontSize="12"
+                                                           VerticalAlignment="Bottom"
+                                                           HorizontalAlignment="Right"
+                                                           Margin="0,0,6,4"
+                                                           Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="#00FF9D" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                <Setter TargetName="FavBtn" Property="Foreground" Value="#00FF9D" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsInCollection}" Value="True">
+                                                <Setter TargetName="ColBtn" Property="Content" Value="✓" />
+                                                <Setter TargetName="ColBtn" Property="Foreground" Value="#00FF9D" />
+                                            </DataTrigger>
+                                            <Trigger SourceName="TileBorder" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="HoverOverlay" Property="Opacity" Value="1" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Empty / Loading Overlay -->
+                <TextBlock x:Name="EmptyStateText"
+                           Text="Loading GIFs..."
+                           Foreground="#A1A1AA"
+                           FontSize="13"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Center"
+                           Margin="20"
+                           Visibility="Collapsed" />
+            </Grid>
+        </Border>
+
+        <!-- Footer Status & Controls -->
+        <Grid Grid.Row="3" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="StatusText"
+                       Text="Enter: Copy URL • Shift+Enter: Raw GIF • F: Favorite"
+                       Foreground="#A1A1AA"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox x:Name="AutoPasteCheckBox"
+                          Content="Auto-paste"
+                          Foreground="#D4D4D8"
+                          FontSize="11"
+                          VerticalAlignment="Center"
+                          Margin="8,0,8,0"
+                          Checked="AutoPasteCheckBox_Changed"
+                          Unchecked="AutoPasteCheckBox_Changed" />
+                <Button Content="Import"
+                        Style="{StaticResource ChipButtonStyle}"
+                        Margin="0,0,4,0"
+                        Click="ImportJson_Click" />
+                <Button Content="Export"
+                        Style="{StaticResource ChipButtonStyle}"
+                        Margin="0"
+                        Click="ExportJson_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

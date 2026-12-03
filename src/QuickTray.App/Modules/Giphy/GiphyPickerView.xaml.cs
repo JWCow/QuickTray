@@ -1,0 +1,590 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using QuickTray.App.Core.Storage;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using TextBox = System.Windows.Controls.TextBox;
+using UserControl = System.Windows.Controls.UserControl;
+
+namespace QuickTray.App.Modules.Giphy;
+
+public partial class GiphyPickerView : UserControl
+{
+    private static readonly string[] IdeaChips =
+    [
+        "Trending", "Reactions", "Celebrate", "Laugh", "Agree", "Mind Blown", "Facepalm", "Thumbs Up"
+    ];
+
+    private AppDataStore? _store;
+    private GiphyLibraryService? _library;
+    private GiphyApiClient? _apiClient;
+    private ClipboardPasteService? _clipboardService;
+    private TextBox? _searchBox;
+    private Action? _hideFlyout;
+    private Action<GiphyTab>? _onTabChanged;
+
+    private readonly ObservableCollection<GiphyRowViewModel> _rows = [];
+    private readonly List<GiphyGifItem> _flatItems = [];
+    private readonly DispatcherTimer _searchDebounce;
+    private CancellationTokenSource? _loadCts;
+
+    private GiphyTab _currentTab = GiphyTab.Explore;
+    private int _selectedIndex = -1;
+    private int _columns = 2;
+    private int _nextOffset;
+    private bool _hasMore;
+    private bool _isLoading;
+    private bool _hasLoadedOnce;
+
+    public GiphyPickerView()
+    {
+        InitializeComponent();
+        GifRowsList.ItemsSource = _rows;
+
+        _searchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+        _searchDebounce.Tick += async (_, _) =>
+        {
+            _searchDebounce.Stop();
+            await LoadCurrentTabAsync(reset: true);
+        };
+
+        SizeChanged += (_, e) =>
+        {
+            int newCols = e.NewSize.Width >= 500 ? 3 : 2;
+            if (newCols != _columns)
+            {
+                _columns = newCols;
+                RebuildRows();
+            }
+        };
+    }
+
+    public GiphyTab CurrentTab => _currentTab;
+
+    public void Initialize(
+        AppDataStore store,
+        GiphyLibraryService library,
+        GiphyApiClient apiClient,
+        ClipboardPasteService clipboardService,
+        TextBox searchBox,
+        Action hideFlyout,
+        Action<GiphyTab> onTabChanged)
+    {
+        _store = store;
+        _library = library;
+        _apiClient = apiClient;
+        _clipboardService = clipboardService;
+        _searchBox = searchBox;
+        _hideFlyout = hideFlyout;
+        _onTabChanged = onTabChanged;
+
+        AutoPasteCheckBox.IsChecked = _store.Settings.AutoPasteOnPick;
+        _searchBox.TextChanged += SearchBox_TextChanged;
+    }
+
+    public async void OnFlyoutShown()
+    {
+        if (!_hasLoadedOnce)
+        {
+            _hasLoadedOnce = true;
+            await LoadCurrentTabAsync(reset: true);
+        }
+        else
+        {
+            RefreshChips();
+            if (_currentTab is GiphyTab.Favorites or GiphyTab.Collection)
+                await LoadCurrentTabAsync(reset: true);
+        }
+    }
+
+    public async void SelectTab(GiphyTab tab)
+    {
+        if (_currentTab == tab && _hasLoadedOnce)
+            return;
+
+        _currentTab = tab;
+        _onTabChanged?.Invoke(tab);
+        await LoadCurrentTabAsync(reset: true);
+    }
+
+    public bool HandlePreviewKeyDown(KeyEventArgs e)
+    {
+        if (_searchBox is null)
+            return false;
+
+        var mods = Keyboard.Modifiers;
+
+        // Alt+1..4 switches tabs
+        if ((mods & ModifierKeys.Alt) != 0)
+        {
+            var tab = e.SystemKey switch
+            {
+                Key.D1 or Key.NumPad1 => GiphyTab.Explore,
+                Key.D2 or Key.NumPad2 => GiphyTab.GifIdeas,
+                Key.D3 or Key.NumPad3 => GiphyTab.Favorites,
+                Key.D4 or Key.NumPad4 => GiphyTab.Collection,
+                _ => (GiphyTab?)null
+            };
+
+            if (tab.HasValue)
+            {
+                SelectTab(tab.Value);
+                e.Handled = true;
+                return true;
+            }
+        }
+
+        // Ctrl+Tab / Ctrl+Shift+Tab cycles tabs
+        if (e.Key == Key.Tab && (mods & ModifierKeys.Control) != 0)
+        {
+            int dir = (mods & ModifierKeys.Shift) != 0 ? -1 : 1;
+            int next = ((int)_currentTab + dir + 4) % 4;
+            SelectTab((GiphyTab)next);
+            e.Handled = true;
+            return true;
+        }
+
+        // Ctrl+D toggles favorite on selected GIF
+        if (e.Key == Key.D && (mods & ModifierKeys.Control) != 0)
+        {
+            ToggleSelectedFavorite();
+            e.Handled = true;
+            return true;
+        }
+
+        // F toggles favorite when search box is not focused
+        if (e.Key == Key.F && mods == ModifierKeys.None && !_searchBox.IsKeyboardFocused)
+        {
+            ToggleSelectedFavorite();
+            e.Handled = true;
+            return true;
+        }
+
+        // Arrow navigation across grid
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            bool allowHorizontal = !_searchBox.IsKeyboardFocused || string.IsNullOrEmpty(_searchBox.Text);
+            if (e.Key is Key.Up or Key.Down || allowHorizontal)
+            {
+                MoveSelection(e.Key);
+                e.Handled = true;
+                return true;
+            }
+        }
+
+        // Enter / Shift+Enter picks selected GIF
+        if (e.Key == Key.Enter && _selectedIndex >= 0 && _selectedIndex < _flatItems.Count)
+        {
+            bool rawFile = (mods & ModifierKeys.Shift) != 0;
+            _ = PickGifAsync(_flatItems[_selectedIndex], rawFile);
+            e.Handled = true;
+            return true;
+        }
+
+        // Type anywhere to search
+        if (!_searchBox.IsKeyboardFocused &&
+            mods is ModifierKeys.None or ModifierKeys.Shift &&
+            IsSearchableKey(e.Key))
+        {
+            _searchBox.Focus();
+            Keyboard.Focus(_searchBox);
+        }
+
+        return false;
+    }
+
+    private static bool IsSearchableKey(Key key) =>
+        (key >= Key.A && key <= Key.Z) ||
+        (key >= Key.D0 && key <= Key.D9) ||
+        (key >= Key.NumPad0 && key <= Key.NumPad9) ||
+        key == Key.Back ||
+        key == Key.Space;
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        RefreshChips();
+        _searchDebounce.Stop();
+        _searchDebounce.Start();
+    }
+
+    private async Task LoadCurrentTabAsync(bool reset)
+    {
+        if (_apiClient is null || _library is null || _searchBox is null)
+            return;
+
+        if (reset)
+        {
+            _loadCts?.Cancel();
+            _loadCts?.Dispose();
+            _loadCts = new CancellationTokenSource();
+            _nextOffset = 0;
+            _hasMore = false;
+            _flatItems.Clear();
+            _rows.Clear();
+            _selectedIndex = -1;
+        }
+
+        var ct = _loadCts?.Token ?? CancellationToken.None;
+        string query = _searchBox.Text.Trim();
+
+        RefreshChips();
+
+        if (_currentTab is GiphyTab.Favorites or GiphyTab.Collection)
+        {
+            ApiKeyBanner.Visibility = Visibility.Collapsed;
+            var source = _currentTab == GiphyTab.Favorites
+                ? _library.Favorites
+                : _library.DefaultCollection.Items;
+
+            var filtered = string.IsNullOrEmpty(query)
+                ? source
+                : source.Where(g => g.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            _library.SyncItemFlags(filtered);
+            _flatItems.AddRange(filtered);
+            RebuildRows();
+            SelectIndex(_flatItems.Count > 0 ? 0 : -1);
+
+            EmptyStateText.Text = _currentTab == GiphyTab.Favorites
+                ? "No favorites yet. Press F or click ★ on any GIF."
+                : "Your collection is empty. Click + on any GIF to save it here.";
+            EmptyStateText.Visibility = _flatItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StatusText.Text = $"{_flatItems.Count} GIFs";
+            return;
+        }
+
+        if (!_apiClient.HasApiKey)
+        {
+            ApiKeyBanner.Visibility = Visibility.Visible;
+            EmptyStateText.Text = "Add your GIPHY API key above to browse and search GIFs.";
+            EmptyStateText.Visibility = Visibility.Visible;
+            StatusText.Text = "API key required";
+            return;
+        }
+
+        ApiKeyBanner.Visibility = Visibility.Collapsed;
+        if (_isLoading)
+            return;
+
+        _isLoading = true;
+        if (reset)
+        {
+            EmptyStateText.Text = "Loading GIFs...";
+            EmptyStateText.Visibility = Visibility.Visible;
+        }
+
+        try
+        {
+            GiphyPageResult page;
+            if (!string.IsNullOrEmpty(query))
+            {
+                if (reset)
+                    _library.RecordRecentSearch(query);
+                page = await _apiClient.SearchAsync(query, _nextOffset, 24, ct);
+            }
+            else
+            {
+                page = await _apiClient.GetTrendingAsync(_nextOffset, 24, ct);
+            }
+
+            if (ct.IsCancellationRequested)
+                return;
+
+            _library.SyncItemFlags(page.Items);
+            int previousCount = _flatItems.Count;
+            _flatItems.AddRange(page.Items);
+            _nextOffset = page.Offset + page.Items.Count;
+            _hasMore = page.HasMore;
+
+            RebuildRows();
+            if (reset && _flatItems.Count > 0)
+                SelectIndex(0);
+            else if (previousCount == 0 && _flatItems.Count > 0)
+                SelectIndex(0);
+
+            EmptyStateText.Text = "No GIFs found.";
+            EmptyStateText.Visibility = _flatItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StatusText.Text = $"{_flatItems.Count} GIFs • Enter: Copy URL • Shift+Enter: Raw GIF • F: Favorite";
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer search
+        }
+        catch (GiphyApiException ex) when (ex.IsAuthError)
+        {
+            ApiKeyBanner.Visibility = Visibility.Visible;
+            EmptyStateText.Text = ex.Message;
+            EmptyStateText.Visibility = Visibility.Visible;
+            StatusText.Text = "Invalid API key";
+        }
+        catch (Exception ex)
+        {
+            EmptyStateText.Text = $"Could not load GIFs: {ex.Message}";
+            EmptyStateText.Visibility = _flatItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StatusText.Text = "Network error";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void RefreshChips()
+    {
+        if (_library is null || _searchBox is null)
+            return;
+
+        if (_currentTab == GiphyTab.GifIdeas && string.IsNullOrWhiteSpace(_searchBox.Text))
+        {
+            ChipsBar.ItemsSource = IdeaChips;
+            ChipsBar.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (_currentTab == GiphyTab.Explore &&
+            string.IsNullOrWhiteSpace(_searchBox.Text) &&
+            _library.RecentSearches.Count > 0)
+        {
+            ChipsBar.ItemsSource = _library.RecentSearches.ToList();
+            ChipsBar.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ChipsBar.ItemsSource = null;
+        ChipsBar.Visibility = Visibility.Collapsed;
+    }
+
+    private void RebuildRows()
+    {
+        _rows.Clear();
+        for (int i = 0; i < _flatItems.Count; i += _columns)
+        {
+            var chunk = _flatItems.Skip(i).Take(_columns).ToList();
+            _rows.Add(new GiphyRowViewModel { Items = chunk });
+        }
+    }
+
+    private void MoveSelection(Key key)
+    {
+        if (_flatItems.Count == 0)
+            return;
+
+        int index = _selectedIndex < 0 ? 0 : _selectedIndex;
+        int next = key switch
+        {
+            Key.Left => Math.Max(0, index - 1),
+            Key.Right => Math.Min(_flatItems.Count - 1, index + 1),
+            Key.Up => Math.Max(0, index - _columns),
+            Key.Down => _selectedIndex < 0 ? 0 : Math.Min(_flatItems.Count - 1, index + _columns),
+            _ => index
+        };
+
+        SelectIndex(next);
+    }
+
+    private void SelectIndex(int index)
+    {
+        if (_selectedIndex >= 0 && _selectedIndex < _flatItems.Count)
+            _flatItems[_selectedIndex].IsSelected = false;
+
+        _selectedIndex = index;
+        if (_selectedIndex >= 0 && _selectedIndex < _flatItems.Count)
+        {
+            _flatItems[_selectedIndex].IsSelected = true;
+            int rowIndex = _selectedIndex / _columns;
+            if (rowIndex >= 0 && rowIndex < _rows.Count)
+                GifRowsList.ScrollIntoView(_rows[rowIndex]);
+        }
+    }
+
+    private void ToggleSelectedFavorite()
+    {
+        if (_library is null || _selectedIndex < 0 || _selectedIndex >= _flatItems.Count)
+            return;
+
+        var item = _flatItems[_selectedIndex];
+        bool added = _library.ToggleFavorite(item);
+        StatusText.Text = added ? "Added to Favorites ★" : "Removed from Favorites";
+
+        if (_currentTab == GiphyTab.Favorites && !added)
+            _ = LoadCurrentTabAsync(reset: true);
+    }
+
+    private async Task PickGifAsync(GiphyGifItem item, bool rawFile)
+    {
+        if (_clipboardService is null || _library is null || _hideFlyout is null)
+            return;
+
+        _library.RecordLastPicked(item);
+
+        try
+        {
+            if (rawFile)
+            {
+                StatusText.Text = "Downloading raw GIF...";
+                await _clipboardService.CopyRawGifFileAndMaybePasteAsync(item, _hideFlyout);
+                StatusText.Text = "Copied raw GIF file";
+            }
+            else
+            {
+                await _clipboardService.CopyGifUrlAndMaybePasteAsync(item, _hideFlyout);
+                StatusText.Text = "Copied GIF URL";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Copy failed: {ex.Message}";
+        }
+    }
+
+    private void GifTile_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: GiphyGifItem item })
+        {
+            int idx = _flatItems.IndexOf(item);
+            if (idx >= 0)
+                SelectIndex(idx);
+
+            bool rawFile = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            _ = PickGifAsync(item, rawFile);
+        }
+    }
+
+    private void FavTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_library is not null && sender is FrameworkElement { DataContext: GiphyGifItem item })
+        {
+            bool added = _library.ToggleFavorite(item);
+            StatusText.Text = added ? "Added to Favorites ★" : "Removed from Favorites";
+            if (_currentTab == GiphyTab.Favorites && !added)
+                _ = LoadCurrentTabAsync(reset: true);
+        }
+    }
+
+    private void ColTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_library is not null && sender is FrameworkElement { DataContext: GiphyGifItem item })
+        {
+            bool added = _library.ToggleCollectionItem(item);
+            StatusText.Text = added ? "Added to My Collection ✓" : "Removed from My Collection";
+            if (_currentTab == GiphyTab.Collection && !added)
+                _ = LoadCurrentTabAsync(reset: true);
+        }
+    }
+
+    private void CopyRawTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is FrameworkElement { DataContext: GiphyGifItem item })
+            _ = PickGifAsync(item, rawFile: true);
+    }
+
+    private void ChipButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_searchBox is null || sender is not System.Windows.Controls.Button btn || btn.Content is not string term)
+            return;
+
+        if (string.Equals(term, "Trending", StringComparison.OrdinalIgnoreCase))
+        {
+            _searchBox.Clear();
+            _ = LoadCurrentTabAsync(reset: true);
+        }
+        else
+        {
+            _searchBox.Text = term;
+            _searchBox.CaretIndex = term.Length;
+        }
+    }
+
+    private void SaveApiKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+            return;
+
+        var key = ApiKeyInput.Text.Trim();
+        if (string.IsNullOrEmpty(key))
+            return;
+
+        _store.Settings.GiphyApiKey = key;
+        _store.SaveSettings();
+        ApiKeyInput.Clear();
+        _ = LoadCurrentTabAsync(reset: true);
+    }
+
+    private async void GifRowsList_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_isLoading || !_hasMore || _currentTab is GiphyTab.Favorites or GiphyTab.Collection)
+            return;
+
+        if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 2 && e.ExtentHeight > 0)
+            await LoadCurrentTabAsync(reset: false);
+    }
+
+    private void AutoPasteCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+            return;
+
+        _store.Settings.AutoPasteOnPick = AutoPasteCheckBox.IsChecked == true;
+        _store.SaveSettings();
+    }
+
+    private void ImportJson_Click(object sender, RoutedEventArgs e)
+    {
+        if (_library is null)
+            return;
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import QuickTray / GIPHYKEYBOARD JSON",
+            Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName);
+            var (fav, col, rec) = _library.ImportJson(json);
+            StatusText.Text = $"Imported +{fav} favorites, +{col} collection, +{rec} recents";
+            _ = LoadCurrentTabAsync(reset: true);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Import failed: {ex.Message}";
+        }
+    }
+
+    private void ExportJson_Click(object sender, RoutedEventArgs e)
+    {
+        if (_library is null)
+            return;
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export QuickTray GIPHY Data",
+            Filter = "JSON files (*.json)|*.json",
+            FileName = $"quicktray-giphy-export-{DateTime.Now:yyyyMMdd}.json"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, _library.ExportJson());
+            StatusText.Text = "Exported JSON successfully";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Export failed: {ex.Message}";
+        }
+    }
+}

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using QuickTray.App.Core.Hotkeys;
+using QuickTray.App.Modules.Giphy;
 
 namespace QuickTray.App.Core.Storage;
 
@@ -13,7 +14,10 @@ public sealed class AppSettings
     public int VolumeStepPercent { get; set; } = 2;
     public bool ShowVolumeOsd { get; set; } = true;
     public string GiphyApiKey { get; set; } = string.Empty;
+    public string? LastPickedGifUrl { get; set; }
     public List<string> RecentSearches { get; set; } = [];
+    public List<GiphyGifItem> Favorites { get; set; } = [];
+    public List<GiphyCollection> Collections { get; set; } = [];
 }
 
 /// <summary>
