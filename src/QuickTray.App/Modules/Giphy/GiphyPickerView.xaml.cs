@@ -88,6 +88,9 @@ public partial class GiphyPickerView : UserControl
 
     public async void OnFlyoutShown()
     {
+        if (_store is not null)
+            AutoPasteCheckBox.IsChecked = _store.Settings.AutoPasteOnPick;
+
         if (!_hasLoadedOnce)
         {
             _hasLoadedOnce = true;
@@ -96,7 +99,10 @@ public partial class GiphyPickerView : UserControl
         else
         {
             RefreshChips();
-            if (_currentTab is GiphyTab.Favorites or GiphyTab.Collection)
+            bool shouldReloadForNewKey = _apiClient?.HasApiKey == true &&
+                                         ApiKeyBanner.Visibility == Visibility.Visible &&
+                                         _currentTab is GiphyTab.Explore or GiphyTab.GifIdeas;
+            if (shouldReloadForNewKey || _currentTab is GiphyTab.Favorites or GiphyTab.Collection)
                 await LoadCurrentTabAsync(reset: true);
         }
     }

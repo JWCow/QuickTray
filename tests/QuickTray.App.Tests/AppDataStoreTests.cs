@@ -50,6 +50,20 @@ public sealed class AppDataStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_InitializesExpectedSettingsDefaults()
+    {
+        var store = new AppDataStore(_tempDir);
+        store.Load();
+
+        Assert.False(store.Settings.OpenNearCursor);
+        Assert.Equal(2, store.Settings.VolumeStepPercent);
+        Assert.True(store.Settings.ShowVolumeOsd);
+        Assert.True(store.Settings.AutoPasteOnPick);
+        Assert.Equal(string.Empty, store.Settings.GiphyApiKey);
+        Assert.Null(store.Settings.LastPickedGifUrl);
+    }
+
+    [Fact]
     public void ResetHotkeysToDefaults_RestoresDefaultBindings()
     {
         var store = new AppDataStore(_tempDir);

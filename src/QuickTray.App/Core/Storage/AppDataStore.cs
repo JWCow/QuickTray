@@ -84,6 +84,37 @@ public sealed class AppDataStore
         File.WriteAllText(HotkeysFilePath, JsonSerializer.Serialize(Hotkeys, JsonOptions));
     }
 
+    public HotkeyBinding? FindHotkey(string actionId) =>
+        Hotkeys.FirstOrDefault(h => string.Equals(h.ActionId, actionId, StringComparison.OrdinalIgnoreCase));
+
+    public void SetHotkey(HotkeyBinding candidate)
+    {
+        var existing = FindHotkey(candidate.ActionId);
+        if (existing is null)
+        {
+            Hotkeys.Add(candidate);
+        }
+        else
+        {
+            existing.Kind = candidate.Kind;
+            existing.Modifiers = candidate.Modifiers;
+            existing.VirtualKey = candidate.VirtualKey;
+            existing.Enabled = candidate.Enabled;
+        }
+        SaveHotkeys();
+    }
+
+    public void ClearHotkey(string actionId)
+    {
+        var existing = FindHotkey(actionId);
+        if (existing is null)
+            return;
+
+        existing.Enabled = false;
+        existing.VirtualKey = 0;
+        SaveHotkeys();
+    }
+
     public void ResetHotkeysToDefaults()
     {
         Hotkeys = CreateDefaultHotkeys();

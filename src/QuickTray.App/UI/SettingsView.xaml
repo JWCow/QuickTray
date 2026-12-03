@@ -74,15 +74,15 @@
                                   Foreground="#FAFAFA"
                                   FontSize="12"
                                   Margin="0,0,0,8"
-                                  Checked="SettingCheck_Changed"
-                                  Unchecked="SettingCheck_Changed" />
+                                  Checked="SaveBooleanSettings_Changed"
+                                  Unchecked="SaveBooleanSettings_Changed" />
                         <CheckBox x:Name="AutoPasteCheck"
                                   Content="Auto-paste (Ctrl+V) into previous window on GIF pick"
                                   Foreground="#FAFAFA"
                                   FontSize="12"
                                   Margin="0,0,0,8"
-                                  Checked="SettingCheck_Changed"
-                                  Unchecked="SettingCheck_Changed" />
+                                  Checked="SaveBooleanSettings_Changed"
+                                  Unchecked="SaveBooleanSettings_Changed" />
                         <CheckBox x:Name="StartupCheck"
                                   Content="Run QuickTray at Windows Startup"
                                   Foreground="#FAFAFA"
@@ -126,8 +126,8 @@
                                   Foreground="#FAFAFA"
                                   FontSize="12"
                                   Margin="0,0,0,10"
-                                  Checked="SettingCheck_Changed"
-                                  Unchecked="SettingCheck_Changed" />
+                                  Checked="SaveBooleanSettings_Changed"
+                                  Unchecked="SaveBooleanSettings_Changed" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Volume step:"
                                        Foreground="#FAFAFA"
@@ -139,6 +139,7 @@
                                       SelectionChanged="VolumeStepCombo_SelectionChanged">
                                 <ComboBoxItem Content="1%" Tag="1" />
                                 <ComboBoxItem Content="2%" Tag="2" />
+                                <ComboBoxItem Content="3%" Tag="3" />
                                 <ComboBoxItem Content="5%" Tag="5" />
                                 <ComboBoxItem Content="10%" Tag="10" />
                             </ComboBox>

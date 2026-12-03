@@ -47,7 +47,8 @@ public partial class App : System.Windows.Application
 
         _hookService = new GlobalHookService(
             () => store.Hotkeys,
-            actionId => registry.TryExecute(actionId));
+            actionId => registry.TryExecute(actionId),
+            () => _flyoutWindow?.IsCapturingHotkey == true);
         _hookService.Start();
 
         _trayService = new TrayService(

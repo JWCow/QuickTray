@@ -23,16 +23,21 @@ public sealed class GlobalHookService : IDisposable
 
     private readonly Func<IReadOnlyList<HotkeyBinding>> _getBindings;
     private readonly Action<string> _onActionTriggered;
+    private readonly Func<bool>? _isPaused;
 
     private LowLevelProc? _keyboardProc;
     private LowLevelProc? _mouseProc;
     private IntPtr _keyboardHookId = IntPtr.Zero;
     private IntPtr _mouseHookId = IntPtr.Zero;
 
-    public GlobalHookService(Func<IReadOnlyList<HotkeyBinding>> getBindings, Action<string> onActionTriggered)
+    public GlobalHookService(
+        Func<IReadOnlyList<HotkeyBinding>> getBindings,
+        Action<string> onActionTriggered,
+        Func<bool>? isPaused = null)
     {
         _getBindings = getBindings;
         _onActionTriggered = onActionTriggered;
+        _isPaused = isPaused;
     }
 
     public void Start()
@@ -53,7 +58,7 @@ public sealed class GlobalHookService : IDisposable
 
     private IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (nCode >= 0 && (wParam == (IntPtr)WM_KEYDOWN || wParam == (IntPtr)WM_SYSKEYDOWN))
+        if (nCode >= 0 && _isPaused?.Invoke() != true && (wParam == (IntPtr)WM_KEYDOWN || wParam == (IntPtr)WM_SYSKEYDOWN))
         {
             int vkCode = Marshal.ReadInt32(lParam);
             var mods = GetCurrentModifiers();
@@ -73,7 +78,7 @@ public sealed class GlobalHookService : IDisposable
 
     private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (nCode >= 0 && wParam == (IntPtr)WM_MOUSEWHEEL)
+        if (nCode >= 0 && _isPaused?.Invoke() != true && wParam == (IntPtr)WM_MOUSEWHEEL)
         {
             var hookStruct = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
             short delta = (short)((hookStruct.mouseData >> 16) & 0xFFFF);

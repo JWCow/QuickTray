@@ -56,6 +56,9 @@ public partial class FlyoutWindow : Window
         PreviewMouseWheel += OnPreviewMouseWheel;
     }
 
+    public bool IsCapturingHotkey =>
+        SettingsPanel.Visibility == Visibility.Visible && SettingsPanel.IsCapturingHotkey;
+
     public void ToggleFlyout()
     {
         if (IsVisible)
@@ -76,12 +79,7 @@ public partial class FlyoutWindow : Window
     public void OpenSettings()
     {
         if (!IsVisible)
-        {
-            _clipboardService.CaptureForegroundWindow();
-            PositionOnActiveMonitor();
-            Show();
-            Activate();
-        }
+            RevealFlyout();
 
         SettingsPanel.RefreshFromStore();
         HeaderBar.Visibility = Visibility.Collapsed;
@@ -116,20 +114,16 @@ public partial class FlyoutWindow : Window
 
     public void ShowFlyout()
     {
+        RevealFlyout();
+        ShowGiphyView();
+    }
+
+    private void RevealFlyout()
+    {
         _clipboardService.CaptureForegroundWindow();
         PositionOnActiveMonitor();
         Show();
         Activate();
-        if (SettingsPanel.Visibility == Visibility.Visible)
-        {
-            SettingsPanel.RefreshFromStore();
-        }
-        else
-        {
-            SearchBox.Focus();
-            Keyboard.Focus(SearchBox);
-            GiphyView.OnFlyoutShown();
-        }
     }
 
     public void HideFlyout()

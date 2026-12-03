@@ -41,7 +41,6 @@ public partial class SettingsView : UserControl
         _registry = registry;
         _startupService = startupService;
         _onBack = onBack;
-        HotkeysList.ItemsSource = _hotkeyRows;
         RefreshFromStore();
     }
 
@@ -126,6 +125,13 @@ public partial class SettingsView : UserControl
         if (_listeningRow is null || _store is null)
             return;
 
+        if (mods == HotkeyModifiers.None)
+        {
+            ShowHotkeyStatus("Include at least one modifier (Ctrl, Alt, Shift, or Win).");
+            CancelListening();
+            return;
+        }
+
         var candidate = new HotkeyBinding
         {
             ActionId = _listeningRow.ActionId,
@@ -146,21 +152,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var existing = _store.Hotkeys.FirstOrDefault(h =>
-            string.Equals(h.ActionId, _listeningRow.ActionId, StringComparison.OrdinalIgnoreCase));
-        if (existing is null)
-        {
-            _store.Hotkeys.Add(candidate);
-        }
-        else
-        {
-            existing.Kind = kind;
-            existing.Modifiers = mods;
-            existing.VirtualKey = vk;
-            existing.Enabled = true;
-        }
-
-        _store.SaveHotkeys();
+        _store.SetHotkey(candidate);
         HideHotkeyStatus();
         _listeningRow = null;
         RebuildHotkeyRows();
@@ -183,8 +175,7 @@ public partial class SettingsView : UserControl
         _hotkeyRows.Clear();
         foreach (var action in _registry.All.OrderBy(a => a.Category).ThenBy(a => a.DisplayName))
         {
-            var binding = _store.Hotkeys.FirstOrDefault(h =>
-                string.Equals(h.ActionId, action.Id, StringComparison.OrdinalIgnoreCase));
+            var binding = _store.FindHotkey(action.Id);
 
             _hotkeyRows.Add(new HotkeyRowViewModel
             {
@@ -235,7 +226,7 @@ public partial class SettingsView : UserControl
         _onBack?.Invoke();
     }
 
-    private void SettingCheck_Changed(object sender, RoutedEventArgs e)
+    private void SaveBooleanSettings_Changed(object sender, RoutedEventArgs e)
     {
         if (_isLoading || _store is null)
             return;
@@ -294,14 +285,7 @@ public partial class SettingsView : UserControl
             return;
 
         CancelListening();
-        var existing = _store.Hotkeys.FirstOrDefault(h =>
-            string.Equals(h.ActionId, row.ActionId, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-        {
-            existing.Enabled = false;
-            existing.VirtualKey = 0;
-            _store.SaveHotkeys();
-        }
+        _store.ClearHotkey(row.ActionId);
 
         HideHotkeyStatus();
         RebuildHotkeyRows();
