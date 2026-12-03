@@ -10,6 +10,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>QuickTray</AssemblyName>
     <RootNamespace>QuickTray.App</RootNamespace>
+    <ApplicationIcon>Assets\quicktray.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\quicktray.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="XamlAnimatedGif" Version="2.3.2" />
+  </ItemGroup>
 
 </Project>

@@ -12,5 +12,17 @@ public sealed class GiphyModule(Func<FlyoutWindow> getFlyout)
             "Toggle GIPHY Picker",
             "GIPHY",
             () => System.Windows.Application.Current.Dispatcher.Invoke(() => getFlyout().ToggleFlyout())));
+
+        registry.Register(new DelegateToolAction(
+            "giphy.favorites",
+            "Open GIPHY Favorites",
+            "GIPHY",
+            () => System.Windows.Application.Current.Dispatcher.Invoke(() => getFlyout().OpenTab(GiphyTab.Favorites))));
+
+        registry.Register(new DelegateToolAction(
+            "giphy.paste_last",
+            "Paste Last GIF",
+            "GIPHY",
+            () => System.Windows.Application.Current.Dispatcher.Invoke(() => _ = getFlyout().PasteLastGifAsync())));
     }
 }

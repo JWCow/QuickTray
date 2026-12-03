@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using QuickTray.App.Core.Hotkeys;
+using QuickTray.App.Modules.Giphy;
 
 namespace QuickTray.App.Core.Storage;
 
@@ -9,11 +10,14 @@ public sealed class AppSettings
     public double WindowWidth { get; set; } = 440;
     public double WindowHeight { get; set; } = 640;
     public bool AutoPasteOnPick { get; set; } = true;
-    public bool OpenNearCursor { get; set; } = false;
+    public bool OpenNearCursor { get; set; } = true;
     public int VolumeStepPercent { get; set; } = 2;
     public bool ShowVolumeOsd { get; set; } = true;
     public string GiphyApiKey { get; set; } = string.Empty;
+    public string? LastPickedGifUrl { get; set; }
     public List<string> RecentSearches { get; set; } = [];
+    public List<GiphyGifItem> Favorites { get; set; } = [];
+    public List<GiphyCollection> Collections { get; set; } = [];
 }
 
 /// <summary>
@@ -33,11 +37,13 @@ public sealed class AppDataStore
     public AppSettings Settings { get; private set; } = new();
     public List<HotkeyBinding> Hotkeys { get; private set; } = [];
 
-    public AppDataStore()
+    public AppDataStore(string? appDataDirectory = null)
     {
-        AppDataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "QuickTray");
+        AppDataDirectory = string.IsNullOrWhiteSpace(appDataDirectory)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "QuickTray")
+            : appDataDirectory;
         Directory.CreateDirectory(AppDataDirectory);
 
         DataFilePath = Path.Combine(AppDataDirectory, "data.json");
@@ -76,6 +82,43 @@ public sealed class AppDataStore
     public void SaveHotkeys()
     {
         File.WriteAllText(HotkeysFilePath, JsonSerializer.Serialize(Hotkeys, JsonOptions));
+    }
+
+    public HotkeyBinding? FindHotkey(string actionId) =>
+        Hotkeys.FirstOrDefault(h => string.Equals(h.ActionId, actionId, StringComparison.OrdinalIgnoreCase));
+
+    public void SetHotkey(HotkeyBinding candidate)
+    {
+        var existing = FindHotkey(candidate.ActionId);
+        if (existing is null)
+        {
+            Hotkeys.Add(candidate);
+        }
+        else
+        {
+            existing.Kind = candidate.Kind;
+            existing.Modifiers = candidate.Modifiers;
+            existing.VirtualKey = candidate.VirtualKey;
+            existing.Enabled = candidate.Enabled;
+        }
+        SaveHotkeys();
+    }
+
+    public void ClearHotkey(string actionId)
+    {
+        var existing = FindHotkey(actionId);
+        if (existing is null)
+            return;
+
+        existing.Enabled = false;
+        existing.VirtualKey = 0;
+        SaveHotkeys();
+    }
+
+    public void ResetHotkeysToDefaults()
+    {
+        Hotkeys = CreateDefaultHotkeys();
+        SaveHotkeys();
     }
 
     private static List<HotkeyBinding> CreateDefaultHotkeys() =>

@@ -30,7 +30,8 @@ public partial class App : System.Windows.Application
         store.Load();
 
         var registry = new ActionRegistry();
-        FlyoutWindow GetFlyout() => _flyoutWindow ??= new FlyoutWindow(store);
+        var startupService = new WindowsStartupService();
+        FlyoutWindow GetFlyout() => _flyoutWindow ??= new FlyoutWindow(store, registry, startupService);
 
         var volumeModule = new VolumeModule(store);
         volumeModule.RegisterActions(registry);
@@ -38,14 +39,22 @@ public partial class App : System.Windows.Application
         var giphyModule = new GiphyModule(GetFlyout);
         giphyModule.RegisterActions(registry);
 
+        registry.Register(new DelegateToolAction(
+            "settings.open",
+            "Open Settings & Hotkeys",
+            "General",
+            () => Dispatcher.Invoke(() => GetFlyout().OpenSettings())));
+
         _hookService = new GlobalHookService(
             () => store.Hotkeys,
-            actionId => registry.TryExecute(actionId));
+            actionId => registry.TryExecute(actionId),
+            () => _flyoutWindow?.IsCapturingHotkey == true);
         _hookService.Start();
 
         _trayService = new TrayService(
             store,
             () => Dispatcher.Invoke(() => GetFlyout().ToggleFlyout()),
+            () => Dispatcher.Invoke(() => GetFlyout().OpenSettings()),
             () => Dispatcher.Invoke(Shutdown));
     }
 
