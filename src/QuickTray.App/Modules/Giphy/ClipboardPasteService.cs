@@ -34,10 +34,16 @@ public sealed class ClipboardPasteService
         _previousForegroundWindow = GetForegroundWindow();
     }
 
-    public async Task CopyGifUrlAndMaybePasteAsync(GiphyGifItem item, Action hideFlyout)
+    public Task CopyGifUrlAndMaybePasteAsync(GiphyGifItem item, Action hideFlyout)
+        => CopyUrlAndMaybePasteAsync(item.OriginalUrl, hideFlyout);
+
+    public async Task CopyUrlAndMaybePasteAsync(string url, Action? hideFlyout)
     {
-        SetClipboardWithRetry(() => Clipboard.SetText(item.OriginalUrl));
-        hideFlyout();
+        if (string.IsNullOrWhiteSpace(url))
+            return;
+
+        SetClipboardWithRetry(() => Clipboard.SetText(url));
+        hideFlyout?.Invoke();
 
         if (_store.Settings.AutoPasteOnPick)
             await RestoreAndPasteAsync().ConfigureAwait(false);

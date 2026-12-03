@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
+using QuickTray.App.Core.Actions;
 using QuickTray.App.Core.Storage;
 using QuickTray.App.Modules.Giphy;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -13,7 +14,7 @@ public partial class FlyoutWindow : Window
     private readonly ClipboardPasteService _clipboardService;
     private bool _isPinned;
 
-    public FlyoutWindow(AppDataStore store)
+    public FlyoutWindow(AppDataStore store, ActionRegistry registry, IStartupService startupService)
     {
         _store = store;
         _clipboardService = new ClipboardPasteService(store);
@@ -29,6 +30,8 @@ public partial class FlyoutWindow : Window
             SearchBox,
             HideFlyout,
             UpdateTabStyles);
+
+        SettingsPanel.Initialize(store, registry, startupService, ShowGiphyView);
 
         Width = store.Settings.WindowWidth;
         Height = store.Settings.WindowHeight;
@@ -50,6 +53,7 @@ public partial class FlyoutWindow : Window
         };
 
         PreviewKeyDown += OnPreviewKeyDown;
+        PreviewMouseWheel += OnPreviewMouseWheel;
     }
 
     public void ToggleFlyout()
@@ -62,10 +66,52 @@ public partial class FlyoutWindow : Window
 
     public void OpenTab(GiphyTab tab)
     {
+        ShowGiphyView();
         if (!IsVisible)
             ShowFlyout();
 
         GiphyView.SelectTab(tab);
+    }
+
+    public void OpenSettings()
+    {
+        if (!IsVisible)
+        {
+            _clipboardService.CaptureForegroundWindow();
+            PositionOnActiveMonitor();
+            Show();
+            Activate();
+        }
+
+        SettingsPanel.RefreshFromStore();
+        HeaderBar.Visibility = Visibility.Collapsed;
+        TabsBar.Visibility = Visibility.Collapsed;
+        GiphyView.Visibility = Visibility.Collapsed;
+        SettingsPanel.Visibility = Visibility.Visible;
+    }
+
+    public void ShowGiphyView()
+    {
+        SettingsPanel.Visibility = Visibility.Collapsed;
+        HeaderBar.Visibility = Visibility.Visible;
+        TabsBar.Visibility = Visibility.Visible;
+        GiphyView.Visibility = Visibility.Visible;
+        SearchBox.Focus();
+        Keyboard.Focus(SearchBox);
+        if (IsVisible)
+            GiphyView.OnFlyoutShown();
+    }
+
+    public Task PasteLastGifAsync()
+    {
+        var lastUrl = _store.Settings.LastPickedGifUrl;
+        if (string.IsNullOrWhiteSpace(lastUrl))
+            return Task.CompletedTask;
+
+        if (!IsVisible)
+            _clipboardService.CaptureForegroundWindow();
+
+        return _clipboardService.CopyUrlAndMaybePasteAsync(lastUrl, IsVisible ? HideFlyout : null);
     }
 
     public void ShowFlyout()
@@ -74,9 +120,16 @@ public partial class FlyoutWindow : Window
         PositionOnActiveMonitor();
         Show();
         Activate();
-        SearchBox.Focus();
-        Keyboard.Focus(SearchBox);
-        GiphyView.OnFlyoutShown();
+        if (SettingsPanel.Visibility == Visibility.Visible)
+        {
+            SettingsPanel.RefreshFromStore();
+        }
+        else
+        {
+            SearchBox.Focus();
+            Keyboard.Focus(SearchBox);
+            GiphyView.OnFlyoutShown();
+        }
     }
 
     public void HideFlyout()
@@ -100,12 +153,36 @@ public partial class FlyoutWindow : Window
         double areaWidth = workArea.Width * dpiX;
         double areaHeight = workArea.Height * dpiY;
 
-        Left = areaLeft + (areaWidth - Width) / 2;
-        Top = areaTop + (areaHeight - Height) / 2;
+        if (_store.Settings.OpenNearCursor)
+        {
+            double targetLeft = cursor.X * dpiX - Width / 2;
+            double targetTop = cursor.Y * dpiY + 16;
+
+            Left = Math.Clamp(targetLeft, areaLeft, Math.Max(areaLeft, areaLeft + areaWidth - Width));
+            Top = Math.Clamp(targetTop, areaTop, Math.Max(areaTop, areaTop + areaHeight - Height));
+        }
+        else
+        {
+            Left = areaLeft + (areaWidth - Width) / 2;
+            Top = areaTop + (areaHeight - Height) / 2;
+        }
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (SettingsPanel.Visibility == Visibility.Visible)
+        {
+            if (SettingsPanel.HandlePreviewKeyDown(e))
+                return;
+
+            if (e.Key == Key.Escape)
+            {
+                ShowGiphyView();
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.Key == Key.Escape)
         {
             if (!string.IsNullOrEmpty(SearchBox.Text))
@@ -118,6 +195,17 @@ public partial class FlyoutWindow : Window
         }
 
         GiphyView.HandlePreviewKeyDown(e);
+    }
+
+    private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (SettingsPanel.Visibility == Visibility.Visible)
+            SettingsPanel.HandlePreviewMouseWheel(e);
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenSettings();
     }
 
     private void TabButton_Click(object sender, RoutedEventArgs e)

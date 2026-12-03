@@ -9,10 +9,11 @@ public sealed class TrayService : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
 
-    public TrayService(AppDataStore store, Action onOpenPicker, Action onExit)
+    public TrayService(AppDataStore store, Action onOpenPicker, Action onOpenSettings, Action onExit)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open QuickTray (Win+C)", null, (_, _) => onOpenPicker());
+        menu.Items.Add("Open QuickTray", null, (_, _) => onOpenPicker());
+        menu.Items.Add("Settings & Hotkeys...", null, (_, _) => onOpenSettings());
         menu.Items.Add("Open Config Folder", null, (_, _) =>
             Process.Start(new ProcessStartInfo("explorer.exe", store.AppDataDirectory) { UseShellExecute = true }));
         menu.Items.Add(new ToolStripSeparator());

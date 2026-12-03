@@ -7,6 +7,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{CC4B9D9F-C59
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuickTray.App", "src\QuickTray.App\QuickTray.App.csproj", "{F4F73B9F-7A08-4459-8070-929F8C9E7856}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{849CAB6D-D306-48F5-989D-E9BDEF797C7E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuickTray.App.Tests", "tests\QuickTray.App.Tests\QuickTray.App.Tests.csproj", "{6A95A0B9-BE17-4853-8B82-EFA1F5BBF29D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,8 +24,13 @@ Global
 		{F4F73B9F-7A08-4459-8070-929F8C9E7856}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F4F73B9F-7A08-4459-8070-929F8C9E7856}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F4F73B9F-7A08-4459-8070-929F8C9E7856}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6A95A0B9-BE17-4853-8B82-EFA1F5BBF29D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A95A0B9-BE17-4853-8B82-EFA1F5BBF29D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A95A0B9-BE17-4853-8B82-EFA1F5BBF29D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A95A0B9-BE17-4853-8B82-EFA1F5BBF29D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F4F73B9F-7A08-4459-8070-929F8C9E7856} = {CC4B9D9F-C59E-4C6A-B82B-0447D2F36428}
+		{6A95A0B9-BE17-4853-8B82-EFA1F5BBF29D} = {849CAB6D-D306-48F5-989D-E9BDEF797C7E}
 	EndGlobalSection
 EndGlobal

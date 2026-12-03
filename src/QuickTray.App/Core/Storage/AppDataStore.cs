@@ -37,11 +37,13 @@ public sealed class AppDataStore
     public AppSettings Settings { get; private set; } = new();
     public List<HotkeyBinding> Hotkeys { get; private set; } = [];
 
-    public AppDataStore()
+    public AppDataStore(string? appDataDirectory = null)
     {
-        AppDataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "QuickTray");
+        AppDataDirectory = string.IsNullOrWhiteSpace(appDataDirectory)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "QuickTray")
+            : appDataDirectory;
         Directory.CreateDirectory(AppDataDirectory);
 
         DataFilePath = Path.Combine(AppDataDirectory, "data.json");
@@ -80,6 +82,12 @@ public sealed class AppDataStore
     public void SaveHotkeys()
     {
         File.WriteAllText(HotkeysFilePath, JsonSerializer.Serialize(Hotkeys, JsonOptions));
+    }
+
+    public void ResetHotkeysToDefaults()
+    {
+        Hotkeys = CreateDefaultHotkeys();
+        SaveHotkeys();
     }
 
     private static List<HotkeyBinding> CreateDefaultHotkeys() =>
