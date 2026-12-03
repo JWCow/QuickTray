@@ -80,6 +80,36 @@ public sealed class GiphyLibraryService
         return true;
     }
 
+    public bool AddCustomGifUrl(string rawUrl)
+    {
+        var url = rawUrl.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        var collection = EnsureDefaultCollection();
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..12];
+        var item = new GiphyGifItem
+        {
+            Id = id,
+            Title = "Custom GIF",
+            PreviewUrl = url,
+            OriginalUrl = url,
+            AddedAt = DateTimeOffset.UtcNow
+        };
+
+        if (!AddUniqueGif(collection.Items, item))
+            return false;
+
+        // Move newly added item to the top of My Collection
+        collection.Items.Remove(item);
+        collection.Items.Insert(0, item);
+        _store.SaveSettings();
+        return true;
+    }
+
     public void RecordRecentSearch(string query)
     {
         var normalized = query.Trim();

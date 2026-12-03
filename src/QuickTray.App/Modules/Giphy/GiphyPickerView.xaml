@@ -97,6 +97,60 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <!-- Custom GIF URL Bar (My Collection) -->
+        <Grid x:Name="AddUrlBar"
+              Grid.Row="0"
+              Margin="0,0,0,8"
+              Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Background="#27272A"
+                    BorderBrush="#3F3F46"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8,5">
+                <Grid>
+                    <TextBlock Text="Paste GIF URL to add to My Collection..."
+                               Foreground="#71717A"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=AddUrlInput}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBox x:Name="AddUrlInput"
+                             Background="Transparent"
+                             Foreground="#FAFAFA"
+                             CaretBrush="#00FF9D"
+                             BorderThickness="0"
+                             FontSize="12"
+                             VerticalContentAlignment="Center"
+                             KeyDown="AddUrlInput_KeyDown" />
+                </Grid>
+            </Border>
+            <Button Grid.Column="1"
+                    Content="+ Add URL"
+                    Margin="8,0,0,0"
+                    Padding="12,5"
+                    Background="#00FF9D"
+                    Foreground="#18181B"
+                    FontWeight="SemiBold"
+                    FontSize="12"
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    Click="AddUrlButton_Click" />
+        </Grid>
+
         <!-- API Key Setup Banner (shown only if key is invalid/missing) -->
         <Border x:Name="ApiKeyBanner"
                 Grid.Row="1"

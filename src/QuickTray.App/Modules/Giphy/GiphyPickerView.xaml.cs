@@ -185,8 +185,8 @@ public partial class GiphyPickerView : UserControl
             }
         }
 
-        // Enter / Shift+Enter picks selected GIF
-        if (e.Key == Key.Enter && _selectedItem is not null)
+        // Enter / Shift+Enter picks selected GIF (skip if typing a custom URL in AddUrlInput)
+        if (e.Key == Key.Enter && !AddUrlInput.IsKeyboardFocused && _selectedItem is not null)
         {
             bool rawFile = (mods & ModifierKeys.Shift) != 0;
             _ = PickGifAsync(_selectedItem, rawFile);
@@ -194,8 +194,10 @@ public partial class GiphyPickerView : UserControl
             return true;
         }
 
-        // Type anywhere to search (routes to Explore)
+        // Type anywhere to search (routes to Explore, unless typing in AddUrlInput or ApiKeyInput)
         if (!_searchBox.IsKeyboardFocused &&
+            !AddUrlInput.IsKeyboardFocused &&
+            !ApiKeyInput.IsKeyboardFocused &&
             mods is ModifierKeys.None or ModifierKeys.Shift &&
             IsSearchableKey(e.Key))
         {
@@ -356,6 +358,10 @@ public partial class GiphyPickerView : UserControl
     {
         if (_library is null || _searchBox is null)
             return;
+
+        AddUrlBar.Visibility = _currentTab == GiphyTab.Collection
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         if (_currentTab == GiphyTab.GifIdeas)
         {
@@ -603,6 +609,39 @@ public partial class GiphyPickerView : UserControl
 
         _searchBox.Text = term;
         _searchBox.CaretIndex = term.Length;
+    }
+
+    private void AddUrlButton_Click(object sender, RoutedEventArgs e)
+        => SubmitCustomUrl();
+
+    private void AddUrlInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            SubmitCustomUrl();
+            e.Handled = true;
+        }
+    }
+
+    private void SubmitCustomUrl()
+    {
+        if (_library is null)
+            return;
+
+        var url = AddUrlInput.Text.Trim();
+        if (string.IsNullOrEmpty(url))
+            return;
+
+        if (_library.AddCustomGifUrl(url))
+        {
+            AddUrlInput.Clear();
+            StatusText.Text = "Added custom GIF to My Collection ✓";
+            _ = LoadCurrentTabAsync(reset: true);
+        }
+        else
+        {
+            StatusText.Text = "Enter a valid http/https GIF URL (or already in collection)";
+        }
     }
 
     private void SaveApiKey_Click(object sender, RoutedEventArgs e)
