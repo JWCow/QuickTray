@@ -46,9 +46,11 @@ public sealed class VolumeModule(AppDataStore store)
         if (!store.Settings.ShowVolumeOsd)
             return;
 
-        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
         {
-            _osd ??= new VolumeOsdWindow();
+            if (_osd is null || _osd.IsClosed)
+                _osd = new VolumeOsdWindow();
+
             _osd.ShowVolume(percent, isMuted);
         });
     }

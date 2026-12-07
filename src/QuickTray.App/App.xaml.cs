@@ -1,4 +1,6 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using QuickTray.App.Core.Actions;
 using QuickTray.App.Core.Hotkeys;
 using QuickTray.App.Core.Storage;
@@ -17,6 +19,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        RegisterCrashLogging();
         base.OnStartup(e);
 
         _singleInstanceMutex = new Mutex(true, "QuickTray.SingleInstance.Mutex", out bool createdNew);
@@ -65,5 +68,33 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex?.ReleaseMutex();
         _singleInstanceMutex?.Dispose();
         base.OnExit(e);
+    }
+
+    private void RegisterCrashLogging()
+    {
+        DispatcherUnhandledException += (_, args) => WriteCrashLog("DispatcherUnhandledException", args.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+                WriteCrashLog("AppDomain.UnhandledException", ex);
+        };
+    }
+
+    private static void WriteCrashLog(string source, Exception ex)
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "QuickTray");
+            Directory.CreateDirectory(dir);
+            var logPath = Path.Combine(dir, "crash.log");
+            var entry = $"[{DateTimeOffset.Now:O}] {source}{Environment.NewLine}{ex}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}";
+            File.AppendAllText(logPath, entry);
+        }
+        catch
+        {
+            // Ignore logging failures during crash handling.
+        }
     }
 }

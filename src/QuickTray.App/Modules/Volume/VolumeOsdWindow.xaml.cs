@@ -6,6 +6,9 @@ namespace QuickTray.App.Modules.Volume;
 public partial class VolumeOsdWindow : Window
 {
     private readonly DispatcherTimer _hideTimer;
+    private bool _isShowing;
+
+    public bool IsClosed { get; private set; }
 
     public VolumeOsdWindow()
     {
@@ -22,8 +25,18 @@ public partial class VolumeOsdWindow : Window
         };
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        IsClosed = true;
+        _hideTimer.Stop();
+        base.OnClosed(e);
+    }
+
     public void ShowVolume(int percent, bool isMuted)
     {
+        if (IsClosed)
+            return;
+
         IconText.Text = isMuted || percent == 0 ? "🔇" : "🔊";
         VolumeBar.Value = isMuted ? 0 : percent;
         PercentText.Text = isMuted ? "Muted" : $"{percent}%";
@@ -32,8 +45,18 @@ public partial class VolumeOsdWindow : Window
         Left = workArea.Left + (workArea.Width - Width) / 2;
         Top = workArea.Bottom - Height - 48;
 
-        if (!IsVisible)
-            Show();
+        if (!IsVisible && !_isShowing)
+        {
+            _isShowing = true;
+            try
+            {
+                Show();
+            }
+            finally
+            {
+                _isShowing = false;
+            }
+        }
 
         _hideTimer.Stop();
         _hideTimer.Start();
